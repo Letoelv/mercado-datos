@@ -2,10 +2,10 @@
  "formato": "sim2050-indice-1",
  "relevamiento": {
   "archivo": "relevamiento.cif.json",
-  "fecha": "2026-11-15",
-  "generado": "2026-11-28T13:22:01Z"
+  "fecha": "2026-11-28",
+  "generado": "2026-11-28T13:49:37Z"
  },
- "generado": "2026-11-28T13:22:01Z",
+ "generado": "2026-11-28T13:49:37Z",
  "flujos": {
   "archivo": "flujos.json",
   "fecha": "2026-11-17",
