@@ -55,6 +55,8 @@ git add datos && git commit -m "Relevamiento AAAA-MM-DD" && git push origin main
 
 Se sube directo a `main`: es un repositorio de datos y la página lee de esa rama. Solo se sube `datos/`.
 
+Si `git push` es rechazado porque el repositorio avanzó mientras trabajabas (la otra tarea publicó): `git fetch origin main && git reset --hard origin/main`, volver a correr `publicar-relevamiento` (la carpeta `trabajo/` no se pierde, y la herramienta rehace el índice conservando lo que publicó la otra tarea) y subir de nuevo. No forzar el push nunca.
+
 **Los lunes, además:** volver a abrir la fuente de cada cifra de la lectura aunque no haya cambiado; buscar con más esfuerzo a los analistas cuya postura tiene más de 60 días; ver si alguno de `fuera` volvió a publicar y si algún analista dejó de ser relevante (va a `fuera` con su motivo); revisar que los enlaces de las fechas del calendario sigan abriendo.
 
 **Informe final** (lo lee la persona, corto): fecha publicada; si cambió el veredicto y por qué; qué analistas y mesas tuvieron novedades; qué fechas entraron al calendario; qué no se pudo verificar. Sin la llave ni fragmentos del archivo cifrado.
