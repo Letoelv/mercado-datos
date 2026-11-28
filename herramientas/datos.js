@@ -20,7 +20,7 @@ const fs = require("fs"), path = require("path"), crypto = require("crypto"), zl
 const RAIZ = path.resolve(__dirname, ".."), DATOS = path.join(RAIZ, "datos"), TRABAJO = path.join(RAIZ, "trabajo");
 const F_IND = path.join(DATOS, "indice.json"), F_REL = path.join(DATOS, "relevamiento.cif.json"), F_FLU = path.join(DATOS, "flujos.json");
 
-// ---- lo que sigue, hasta la marca de fin, es código de la página (versión 17.0), copiado por build.js: no editar acá ----
+// ---- lo que sigue, hasta la marca de fin, es código de la página (versión 17.1), copiado por build.js: no editar acá ----
 const MESES_LARGOS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const relevVistas = () => ["hoy","alarmas","calendario","trading","semaforo","dots","scalping","flujo","lectura","flujos","opciones","indic","analistas","modelos","mercado","fundamentales","proy","simulador","activos","adopcion","posiciones","riesgo","prueba","registro","metodo","vision"];
 // ---- relev_valida.js ----
@@ -266,6 +266,8 @@ function indice(cambio){
   Object.assign(I, cambio, {generado:ahoraISO()}); escribir(F_IND, JSON.stringify(I, null, 1) + "\n"); return I;
 }
 // ---------- revisión del relevamiento: la de la página, y encima lo que una persona cuidadosa miraría antes de publicar ----------
+// Marcas que la página reemplaza por un dato que calcula ella (v_lectura.js): van tal cual en el texto, y solo en la lectura.
+const MARCAS = ["@nlentes", "@m200", "@valor", "@valor2", "@lentes", "@barato", "@costo", "@toque", "@delta"];
 const palabras = t => t.trim().split(/\s+/).filter(Boolean).length;
 function citasLargas(t){            // una cita textual de 15 palabras o más (entre comillas latinas, inglesas o rectas)
   const mal = [], re = /«([^»]{20,})»|“([^”]{20,})”|"([^"]{20,})"/g; let m; while((m = re.exec(t))){ const c = m[1] || m[2] || m[3]; if(palabras(c) >= 15) mal.push(c.slice(0, 70) + "…"); } return mal;
@@ -273,7 +275,7 @@ function citasLargas(t){            // una cita textual de 15 palabras o más (e
 function textosDe(E){              // cada texto del relevamiento con una etiqueta que dice dónde está
   const T = [], pon = (d, t) => { if(typeof t === "string" && t) T.push([d, t]); }, L = E.lectura || {};
   pon("lectura.veredicto", L.veredicto); pon("lectura.bajada", L.bajada); pon("lectura.resumenReflexion", L.resumenReflexion); (L.reflexion || []).forEach((t, i) => pon("lectura.reflexion[" + i + "]", t));
-  (L.resumen || []).forEach((r, i) => { pon("lectura.resumen[" + i + "].t", r.t); pon("lectura.resumen[" + i + "].d", r.d); });
+  (L.resumen || []).forEach((r, i) => { pon("lectura.resumen[" + i + "].t", r.t); pon("lectura.resumen[" + i + "].d", r.d); pon("lectura.resumen[" + i + "].c", r.c); });
   (L.fuerzas || []).forEach(f => { pon("fuerza " + f.k + ".t", f.t); pon("fuerza " + f.k + ".c", f.c); pon("fuerza " + f.k + ".d", f.d); });
   (L.bloques || []).forEach(b => { pon("tema " + b.id + ".t", b.t); pon("tema " + b.id + ".v", b.v); pon("tema " + b.id + ".d", b.d); (b.cifras || []).forEach((c, i) => { pon("tema " + b.id + ".cifras[" + i + "].n", c.n); pon("tema " + b.id + ".cifras[" + i + "].s", c.s); }); });
   (L.cambiaria || []).forEach((c, i) => { pon("cambiaria[" + i + "].t", c.t); pon("cambiaria[" + i + "].d", c.d); });
@@ -310,6 +312,12 @@ function revisarRelevamiento(obj, previo, opc){
   for(const m of E.mesas){ if(!m.u) err.push("La mesa «" + m.q + "» no tiene enlace web a la fuente."); if(m.f > hoy) err.push("La mesa «" + m.q + "» tiene fecha futura."); }
   { const viejos = E.calendario.filter(c => dias(c.f.map((x, i) => String(x).padStart(i ? 2 : 4, "0")).join("-"), hoy) > 14).length;
     if(viejos) aviso.push("El calendario conserva " + viejos + " fecha(s) de hace más de dos semanas: se pueden quitar."); if(E.calendario.filter(c => dias(hoy, c.f.map((x, i) => String(x).padStart(i ? 2 : 4, "0")).join("-")) >= 0).length < 5) err.push("El calendario tiene menos de 5 fechas por venir."); }
+  // las marcas que la página completa con sus propias cuentas (@valor, @costo…): solo las que conoce, escritas como las espera
+  for(const [d, t] of textosDe(E)){ if(!/^(lectura|fuerza|tema|cambiaria)/.test(d)) continue;
+    for(const m of t.match(/@[a-z][a-z0-9]*/g) || []) if(MARCAS.indexOf(m) < 0) err.push(d + ": «" + m + "» no es una marca que la página sepa completar (las que hay: " + MARCAS.join(", ") + ").");
+    if(/@m200/.test(t) && t.indexOf(" (unos @m200)") < 0) err.push(d + ": la marca de la media de 200 semanas va escrita exactamente « (unos @m200)», con su paréntesis."); }
+  if(previo){ const cuenta = X => { const c = {}; for(const [, t] of textosDe(X)) for(const m of t.match(/@[a-z][a-z0-9]*/g) || []) c[m] = (c[m] || 0) + 1; return c; }, a = cuenta(previo), b = cuenta(E);
+    for(const m of MARCAS) if(a[m] && !b[m]) aviso.push("La marca " + m + " estaba en el publicado y ya no está: la página deja de mostrar ese dato propio. Si fue a propósito, está bien."); }
   // textos: sin HTML, sin citas textuales largas (el relevamiento parafrasea y enlaza; no reproduce)
   for(const [d, t] of textosDe(E)){ if(/<\/?[a-z][^>]*>/i.test(t)) err.push(d + ": tiene marcas de HTML."); for(const c of citasLargas(t)) err.push(d + ": cita textual de 15 palabras o más («" + c + "»). Parafrasear y dejar, como mucho, una expresión breve entre comillas."); }
   { const peso = JSON.stringify(E).length; if(peso > 600000) err.push("Pesa " + Math.round(peso/1024) + " KB: más de 600 KB frena a la página. Recortar declaraciones viejas (más de un año) de los analistas con más historial."); }

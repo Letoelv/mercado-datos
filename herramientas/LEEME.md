@@ -79,9 +79,24 @@ La forma exacta la fija la página: `revisar-relevamiento` usa su mismo código.
 - `veredicto`: una frase corta. `bajada`: una o dos frases. `resumenReflexion`: una frase. `reflexion`: lista de párrafos (texto).
 - `resumen`: tres objetos `{t, d, c, s}`: `t` el título («Qué manda», «Qué lo sostiene», «Qué mirar»), `d` el desarrollo, `c` opcional (una línea con las fechas y los precios a mirar), `s` lista de fuentes.
 - `fuerzas`: entre 12 y 20 objetos `{l, w, k, t, c, d, s, ir}`. `l`: `1` a favor del precio, `-1` en contra. `w`: peso de 1 a 3. `k`: una clave corta, estable de un día al otro (`"fed"`, `"flujos"`, `"oferta"`…): no cambiarla si la fuerza es la misma. `t`: el título, una frase afirmativa. `c`: la cifra clave de hoy, en una línea. `d`: la explicación (dos a cuatro frases). `s`: lista de fuentes.
-  La fuerza con `k: "valor"` es especial: su cifra (`"@valor"`) y el comienzo de su texto (`"@lentes"`) los calcula la página con sus propios modelos. **Esos marcadores, y `"@nlentes"` en la bajada, se dejan tal cual**, y esa fuerza no lleva fuentes sino `"ir": "modelos"`.
+  La fuerza con `k: "valor"` es especial: su cifra y el comienzo de su texto los calcula la página con sus propios modelos (ver «Las marcas» abajo), y no lleva fuentes sino `"ir": "modelos"`.
 - `bloques`: unos diez temas `{id, t, l, v, d, cifras}`. `id` estable (`"fed"`, `"liquidez"`, `"inflacion"`, `"mundo"`, `"riesgo"`, `"geo"`, `"politica"`, `"flujos"`, `"cadena"`, `"empresas"`). `l`: `1`, `0` o `-1`. `v`: el veredicto del tema en dos o tres palabras («En contra», «Mixto», «A favor, a medias»). `d`: un párrafo. `cifras`: seis objetos `{n, v, s, f}`: `n` el nombre de la cifra, `v` el valor como texto (`"5,15%"`), `s` una aclaración corta, `f` **lista** de fuentes. El nombre de la cifra «Correlación con el Nasdaq» no se cambia: una vista lo busca por ese nombre.
 - `cambiaria`: lo que haría cambiar la lectura, `{l, t, d, s, cond}`. `cond` es opcional y solo para condiciones de precio: `{"tipo": "precio_sobre" | "cierre_debajo", "nivel": 75600}`.
+
+**Las marcas (`@…`)**. En algunos textos de la lectura hay marcas que la página reemplaza, al mostrarlos, por un dato que calcula ella con sus modelos y el precio del momento. **Se dejan escritas tal cual**, se pueden mover de lugar dentro del texto, y no se inventan otras (la herramienta rechaza una marca que no conozca y avisa si una desaparece):
+
+| Marca | La página escribe ahí | Dónde está hoy |
+|---|---|---|
+| `@nlentes` | «tres de las cuatro lentes de valor lo ubican» (cuántas lo ven barato) | `bajada` |
+| ` (unos @m200)` | el valor de la media de 200 semanas, entre paréntesis. Va exactamente así, con el espacio y el paréntesis | `resumen[].d` |
+| `@valor` | la cifra clave de la fuerza de valuación | `c` de la fuerza `valor` |
+| `@lentes` | la primera frase de esa fuerza | comienzo de `d` de la fuerza `valor` |
+| `@barato`, `@valor2` | qué tan barato está y la frase que lo explica | `reflexion` |
+| `@costo` | «cerca de $…», el costo promedio de todo el mercado | `bloques[].d`, `reflexion` |
+| `@toque` | la probabilidad de que el precio toque el mínimo del ciclo en 30 y 90 días | `reflexion` |
+| `@delta` | «cerca de $…», el precio delta | `reflexion` |
+
+Alrededor de una marca se escribe sin repetir lo que ella ya dice (no «el costo está cerca de @costo»: la marca ya trae «cerca de $…»).
 
 **`calendario`**: objetos `{f, t, s}` con `f` como `[2026, 12, 9]`, `t` qué pasa ese día y por qué importa (una línea) y `s` **una** fuente.
 
