@@ -1,6 +1,6 @@
-# simulador-2050-datos
+# mercado-datos
 
-Datos que consulta la página «Simulador 2050» para ponerse al día sola.
+Datos que consulta la página «Mercado Datos» (antes «Simulador 2050») para ponerse al día sola.
 
 | Archivo | Qué es |
 |---|---|

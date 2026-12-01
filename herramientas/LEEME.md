@@ -4,7 +4,7 @@ Instrucciones para la tarea programada que mantiene este repositorio. Están esc
 
 ## Qué es esto
 
-La página «Simulador 2050» calcula casi todo sola a partir de precios en vivo. Lo que **no** sale de los precios es el *relevamiento*: la lectura del mercado (qué fuerzas empujan a favor y en contra, con sus cifras), lo que dicen los analistas y las mesas de investigación, y el calendario de fechas que mueven el precio. Ese bloque se rehace acá y la página lo viene a buscar sola (consulta `datos/indice.json` al abrir y cada hora).
+La página «Mercado Datos» (antes «Simulador 2050») calcula casi todo sola a partir de precios en vivo. Lo que **no** sale de los precios es el *relevamiento*: la lectura del mercado (qué fuerzas empujan a favor y en contra, con sus cifras), lo que dicen los analistas y las mesas de investigación, y el calendario de fechas que mueven el precio. Ese bloque se rehace acá y la página lo viene a buscar sola (consulta `datos/indice.json` al abrir y cada hora).
 
 | Archivo | Qué lleva | Quién lo escribe |
 |---|---|---|
