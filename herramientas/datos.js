@@ -2,7 +2,7 @@
 // =============================================================
 // datos.js — la herramienta del repositorio de datos del Simulador 2050
 // =============================================================
-// La usa la tarea programada que rehace el relevamiento (y la que rehace los datos institucionales). Revisa lo que está por subir con
+// La usa la tarea programada que rehace el relevamiento (y la que rehace los datos institucionales, y la de los canales de YouTube). Revisa lo que está por subir con
 // EL MISMO código que usa la página para leerlo (va copiado más abajo, sin cambios: lo escribe build.js al armar la página), cifra el
 // relevamiento y lleva el índice que la página consulta. No necesita instalar nada: solo Node 18 o más nuevo.
 //
@@ -12,17 +12,20 @@
 //   node herramientas/datos.js publicar-relevamiento <archivo> lo revisa, lo cifra y actualiza datos/relevamiento.cif.json y datos/indice.json
 //   node herramientas/datos.js revisar-flujos <archivo>        lo mismo para los datos institucionales
 //   node herramientas/datos.js publicar-flujos <archivo>       actualiza datos/flujos.json y datos/indice.json
+//   node herramientas/datos.js abrir-canales                   descifra la lista de canales de YouTube publicada en trabajo/canales.json (18.2)
+//   node herramientas/datos.js revisar-canales <archivo>       la revisa contra la publicada; no escribe nada
+//   node herramientas/datos.js publicar-canales <archivo>      la revisa, la cifra y actualiza datos/canales.cif.json y datos/indice.json
 //
-// La llave del relevamiento va en la variable de entorno SIM2050_LLAVE (32 bytes en base64url). Nunca se escribe en el repositorio.
+// La llave del relevamiento (y de los canales) va en la variable de entorno SIM2050_LLAVE (32 bytes en base64url). Nunca se escribe en el repositorio.
 // Después de publicar hay que confirmar y subir:  git add datos && git commit -m "…" && git push
 "use strict";
 const fs = require("fs"), path = require("path"), crypto = require("crypto"), zlib = require("zlib");
 const RAIZ = path.resolve(__dirname, ".."), DATOS = path.join(RAIZ, "datos"), TRABAJO = path.join(RAIZ, "trabajo");
-const F_IND = path.join(DATOS, "indice.json"), F_REL = path.join(DATOS, "relevamiento.cif.json"), F_FLU = path.join(DATOS, "flujos.json");
+const F_IND = path.join(DATOS, "indice.json"), F_REL = path.join(DATOS, "relevamiento.cif.json"), F_FLU = path.join(DATOS, "flujos.json"), F_CAN = path.join(DATOS, "canales.cif.json");
 
-// ---- lo que sigue, hasta la marca de fin, es código de la página (versión 17.1), copiado por build.js: no editar acá ----
+// ---- lo que sigue, hasta la marca de fin, es código de la página (versión 18.2), copiado por build.js: no editar acá ----
 const MESES_LARGOS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
-const relevVistas = () => ["hoy","alarmas","calendario","trading","semaforo","dots","scalping","flujo","lectura","flujos","opciones","indic","analistas","modelos","mercado","fundamentales","proy","simulador","activos","adopcion","posiciones","riesgo","prueba","registro","metodo","vision"];
+const relevVistas = () => ["hoy","alarmas","calendario","trading","semaforo","dots","scalping","flujo","lectura","flujos","opciones","indic","analistas","canales","modelos","mercado","fundamentales","proy","simulador","activos","adopcion","posiciones","riesgo","prueba","registro","metodo","vision"];
 // ---- relev_valida.js ----
 // =============================================================
 // REVISIÓN DEL RELEVAMIENTO (17.1) — de un objeto cualquiera a un relevamiento que las vistas pueden leer sin sorpresas
@@ -230,6 +233,85 @@ function consensoProximos(O, hoyAnio){ const G = O && O.grupos ? O.grupos : {c20
   const L = O && O.grupos ? Object.keys(G).map(a => ({anio:+a, c:G[a]})) : [{anio:2026, c:O && O.c2026}, {anio:2027, c:O && O.c2027}];
   return L.filter(x => x.c && x.c.n && x.anio >= hoyAnio).sort((a, b) => a.anio - b.anio).slice(0, 2); }
 
+// ---- canales_valida.js (18.2) ----
+// @privado — solo en la versión privada (el armado lo deja afuera de la pública)
+// =============================================================
+// CANALES DE YOUTUBE (18.2) — la revisión de lo que llega del repositorio de datos
+// =============================================================
+// Una tarea programada mira los lunes y los jueves si los canales elegidos publicaron videos desde la última revisión, y de cada video nuevo
+// deja un resumen armado con el título y la descripción (no con lo que se dice adentro: la tarea no mira los videos). Este código lo usan la
+// página, al abrir lo que llega, y la herramienta del repositorio de datos antes de cifrar y publicar (build.js lo copia en herramientas/datos.js).
+// canalesRevisar devuelve {C, err, aviso}: C es una copia con solo los campos conocidos, del video más nuevo al más viejo (null si hay errores).
+const CANALES_FORMATO = "sim2050-canales-1", CANALES_TOPE = 800, CANALES_REVISIONES = 60;
+const CANALES_TEMAS = [["bitcoin", "Bitcoin"], ["cripto", "Cripto"], ["macro", "Macro"], ["acciones", "Acciones"], ["oro", "Oro"], ["otro", "Otros temas"]];
+const CANALES_DE = ["título", "título y descripción"];
+function canalesRevisar(o){
+  const err = [], aviso = [], RE_F = /^\d{4}-\d\d-\d\d$/, RE_T = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;
+  const raro = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/;          // controles y marcas que dan vuelta el texto
+  const texto = (v, min, max) => typeof v === "string" && v.trim().length >= min && v.length <= max && !raro.test(v);
+  const hora = v => typeof v === "string" && RE_T.test(v) && isFinite(Date.parse(v));
+  if(!o || typeof o !== "object" || Array.isArray(o)) return {C:null, err:["no es un objeto"], aviso};
+  if(o.formato !== CANALES_FORMATO) err.push("el formato no es " + CANALES_FORMATO);
+  if(typeof o.fecha !== "string" || !RE_F.test(o.fecha) || !isFinite(Date.parse(o.fecha + "T00:00:00Z"))) err.push("«fecha» tiene que ser AAAA-MM-DD");
+  if(!hora(o.revisado)) err.push("«revisado» tiene que ser una hora completa en UTC (AAAA-MM-DDTHH:MM:SSZ)");
+  const C = {formato:CANALES_FORMATO, fecha:o.fecha, revisado:o.revisado, canales:[], videos:[], revisiones:[]};
+  // los canales: id del canal de YouTube, nombre, dirección del canal, idioma y hasta qué publicación se revisó
+  const ids = new Map();
+  if(!Array.isArray(o.canales) || !o.canales.length || o.canales.length > 40) err.push("«canales» tiene que ser una lista de 1 a 40 canales");
+  else o.canales.forEach((c, i) => {
+    const q = "canal " + (i + 1) + (c && typeof c.n === "string" ? " (" + c.n.slice(0, 30) + ")" : "");
+    if(!c || typeof c !== "object" || Array.isArray(c)){ err.push(q + ": no es un objeto"); return; }
+    if(typeof c.id !== "string" || !/^UC[\w-]{22}$/.test(c.id)) err.push(q + ": «id» no es el de un canal de YouTube (UC y 22 caracteres)");
+    else if(ids.has(c.id)) err.push(q + ": el canal está repetido");
+    if(!texto(c.n, 1, 60)) err.push(q + ": falta el nombre o es muy largo");
+    if(typeof c.u !== "string" || !/^https:\/\/www\.youtube\.com\/(@[\w.-]{2,60}|channel\/UC[\w-]{22})$/.test(c.u)) err.push(q + ": «u» tiene que ser la dirección del canal en www.youtube.com");
+    if(typeof c.idioma !== "string" || !/^[a-z]{2}$/.test(c.idioma)) err.push(q + ": «idioma» va en dos letras (es, en)");
+    if(c.hasta != null && !hora(c.hasta)) err.push(q + ": «hasta» tiene que ser una hora completa en UTC o null");
+    const x = {id:c.id, n:c.n, u:c.u, idioma:c.idioma, hasta:c.hasta == null ? null : c.hasta}; if(typeof c.id === "string" && !ids.has(c.id)) ids.set(c.id, x); C.canales.push(x);
+  });
+  // los videos: uno por entrada, con su resumen
+  const temas = CANALES_TEMAS.map(t => t[0]), vistos = new Set(), tope = hora(o.revisado) ? Date.parse(o.revisado) + 3600000 : Infinity;
+  if(!Array.isArray(o.videos)) err.push("«videos» tiene que ser una lista");
+  else if(o.videos.length > CANALES_TOPE) err.push("hay " + o.videos.length + " videos: el tope es " + CANALES_TOPE + " (la herramienta saca los de más de 180 días al publicar)");
+  else o.videos.forEach((v, i) => {
+    const q = "video " + (i + 1) + (v && typeof v.id === "string" ? " (" + v.id.slice(0, 11) + ")" : "");
+    if(!v || typeof v !== "object" || Array.isArray(v)){ err.push(q + ": no es un objeto"); return; }
+    if(typeof v.id !== "string" || !/^[\w-]{11}$/.test(v.id)) err.push(q + ": «id» no es el de un video de YouTube (11 caracteres)");
+    else if(vistos.has(v.id)) err.push(q + ": el video está repetido"); else vistos.add(v.id);
+    const canal = typeof v.c === "string" ? ids.get(v.c) : null; if(!canal) err.push(q + ": «c» no es ninguno de los canales de la lista");
+    if(!hora(v.f)) err.push(q + ": «f» tiene que ser la hora de publicación en UTC (AAAA-MM-DDTHH:MM:SSZ)");
+    else if(Date.parse(v.f) > tope) err.push(q + ": está publicado después de la revisión");
+    else if(canal && canal.hasta && v.f > canal.hasta) err.push(q + ": es más nuevo que lo que dice «hasta» de su canal");
+    if(!texto(v.t, 1, 200)) err.push(q + ": falta el título o pasa de 200 caracteres");
+    if(!texto(v.r, 20, 420)) err.push(q + ": el resumen tiene que tener entre 20 y 420 caracteres");
+    if(CANALES_DE.indexOf(v.de) < 0) err.push(q + ": «de» tiene que ser «" + CANALES_DE.join("» o «") + "»");
+    if(temas.indexOf(v.tema) < 0) err.push(q + ": «tema» tiene que ser uno de " + temas.join(", "));
+    if(v.p != null && !(Number.isInteger(v.p) && v.p >= -2 && v.p <= 2)) err.push(q + ": «p» (la postura) va de −2 a 2, o null");
+    else if(v.p != null && v.tema !== "bitcoin" && v.tema !== "cripto") err.push(q + ": la postura solo se marca en videos de Bitcoin o cripto");
+    if(v.con != null && !texto(v.con, 1, 80)) err.push(q + ": «con» (quién habla) pasa de 80 caracteres");
+    const x = {id:v.id, c:v.c, f:v.f, t:v.t, r:v.r, de:v.de, tema:v.tema, p:v.p == null ? null : v.p}; if(v.con != null) x.con = v.con; C.videos.push(x);
+  });
+  C.videos.sort((a, b) => a.f < b.f ? 1 : a.f > b.f ? -1 : a.id < b.id ? -1 : 1);
+  // las revisiones: cuándo se miró, cuántas publicaciones nuevas había, cuántas entraron y qué canales no abrieron
+  if(!Array.isArray(o.revisiones) || !o.revisiones.length) err.push("«revisiones» tiene que ser una lista con la revisión de hoy primero");
+  else if(o.revisiones.length > CANALES_REVISIONES) err.push("hay " + o.revisiones.length + " revisiones: se guardan las últimas " + CANALES_REVISIONES);
+  else o.revisiones.forEach((r, i) => {
+    const q = "revisión " + (i + 1);
+    if(!r || typeof r !== "object" || Array.isArray(r)){ err.push(q + ": no es un objeto"); return; }
+    if(!hora(r.f)) err.push(q + ": «f» tiene que ser una hora completa en UTC");
+    if(!(Number.isInteger(r.vistos) && r.vistos >= 0 && r.vistos <= 1000)) err.push(q + ": «vistos» tiene que ser un entero de 0 a 1000");
+    if(!(Number.isInteger(r.agregados) && r.agregados >= 0 && r.agregados <= (Number.isInteger(r.vistos) ? r.vistos : 0))) err.push(q + ": «agregados» tiene que ser un entero entre 0 y «vistos»");
+    if(!Array.isArray(r.fallas) || r.fallas.some(id => !ids.has(id))) err.push(q + ": «fallas» tiene que ser una lista de ids de la lista de canales");
+    C.revisiones.push({f:r.f, vistos:r.vistos, agregados:r.agregados, fallas:Array.isArray(r.fallas) ? r.fallas.slice() : []});
+  });
+  if(C.revisiones.length && !err.length){
+    if(C.revisiones[0].f !== C.revisado) err.push("la primera revisión de la lista tiene que ser la de «revisado»");
+    for(let i=1;i<C.revisiones.length;i++) if(C.revisiones[i].f >= C.revisiones[i - 1].f){ err.push("las revisiones van de la más nueva a la más vieja"); break; }
+  }
+  if(!err.length && C.revisiones[0].fallas.length) aviso.push("en la última revisión no abrieron " + C.revisiones[0].fallas.length + " canal(es): " + C.revisiones[0].fallas.map(id => ids.get(id).n).join(", "));
+  return {C:err.length ? null : C, err, aviso};
+}
+
 // ---- fin del código de la página ----
 
 // ---------- utilidades ----------
@@ -247,20 +329,23 @@ function llave(obligatoria){
 }
 // ---------- el sobre cifrado: gzip + AES-256-GCM. La fecha y la hora van a la vista, atadas al contenido (datos adicionales autenticados) ----------
 const AAD = s => Buffer.from([s.formato, s.de, s.fecha, s.generado, s.z || ""].join("|"), "utf8");
-function cerrar(obj, k, generado){
-  const s = {formato:"sim2050-cifrado-1", de:"relevamiento", fecha:obj.fecha, generado, z:"gzip"}, iv = crypto.randomBytes(12);
+// `de` (18.2): «relevamiento» o «canales». Va en los datos autenticados: un sobre no se puede hacer pasar por el otro.
+function cerrar(obj, k, generado, de){
+  const s = {formato:"sim2050-cifrado-1", de:de || "relevamiento", fecha:obj.fecha, generado, z:"gzip"}, iv = crypto.randomBytes(12);
   const c = crypto.createCipheriv("aes-256-gcm", k, iv); c.setAAD(AAD(s));
   const ct = Buffer.concat([c.update(zlib.gzipSync(Buffer.from(JSON.stringify(obj), "utf8"), {level:9})), c.final(), c.getAuthTag()]);
   s.iv = iv.toString("base64"); s.datos = ct.toString("base64"); return s;
 }
-function abrir(s, k){
-  if(!s || s.formato !== "sim2050-cifrado-1" || s.de !== "relevamiento" || typeof s.iv !== "string" || typeof s.datos !== "string") throw new Error("El sobre no tiene el formato esperado.");
+function abrir(s, k, de){
+  if(!s || s.formato !== "sim2050-cifrado-1" || s.de !== (de || "relevamiento") || typeof s.iv !== "string" || typeof s.datos !== "string") throw new Error("El sobre no tiene el formato esperado.");
   const ct = Buffer.from(s.datos, "base64"), d = crypto.createDecipheriv("aes-256-gcm", k, Buffer.from(s.iv, "base64")); d.setAAD(AAD(s)); d.setAuthTag(ct.subarray(ct.length - 16));
   let claro; try{ claro = Buffer.concat([d.update(ct.subarray(0, ct.length - 16)), d.final()]); }catch(e){ throw new Error("El sobre no abre con esta llave (o fue alterado)."); }
   if(s.z === "gzip") claro = zlib.gunzipSync(claro);
   const o = JSON.parse(claro.toString("utf8")); if(o.fecha !== s.fecha) throw new Error("La fecha de adentro del sobre no coincide con la de afuera."); return o;
 }
 const publicado = k => fs.existsSync(F_REL) ? abrir(leerJSON(F_REL), k) : null;
+const canalesPublicados = k => fs.existsSync(F_CAN) ? abrir(leerJSON(F_CAN), k, "canales") : null;
+const CAN_DIAS = 180;                 // los videos de más de 180 días salen solos al publicar: la lista no crece sin fin
 function indice(cambio){
   let I = {formato:"sim2050-indice-1"}; if(fs.existsSync(F_IND)) try{ const v = leerJSON(F_IND); if(v && v.formato === I.formato) I = v; }catch(e){}
   Object.assign(I, cambio, {generado:ahoraISO()}); escribir(F_IND, JSON.stringify(I, null, 1) + "\n"); return I;
@@ -356,9 +441,12 @@ const ORDENES = {
       else console.log("  (sin SIM2050_LLAVE no se puede abrir para revisarlo)"); }
     if(fs.existsSync(F_FLU)){ const r = flujosSano(leerJSON(F_FLU)); console.log("Datos institucionales: " + (r.F ? "fecha " + r.F.fecha + ", sanos" : "NO pasan la revisión: " + r.errores[0])); if(!r.F) mal++;
       if(r.F && I && I.flujos && I.flujos.fecha !== r.F.fecha){ console.log("  ERROR: el índice no coincide con flujos.json."); mal++; } }
+    if(fs.existsSync(F_CAN)){ const s = leerJSON(F_CAN); console.log("Canales de YouTube cifrados: fecha " + s.fecha + ", publicado " + s.generado + ", " + Math.round(fs.statSync(F_CAN).size/1024) + " KB");
+      if(I && I.canales && (I.canales.fecha !== s.fecha || I.canales.generado !== s.generado)){ console.log("  ERROR: el índice no coincide con el sobre de los canales."); mal++; }
+      if(k){ const r = canalesRevisar(abrir(s, k, "canales")); console.log("  abre con la llave: " + (r.C ? r.C.videos.length + " videos de " + r.C.canales.length + " canales, última revisión " + r.C.revisado : "NO pasa la revisión: " + r.err[0])); if(!r.C) mal++; } }
     // nada del relevamiento puede estar sin cifrar en el repositorio
     for(const f of fs.existsSync(DATOS) ? fs.readdirSync(DATOS) : []){ if(!/\.json$/.test(f)) continue; let o; try{ o = leerJSON(path.join(DATOS, f)); }catch(e){ continue; }
-      if(o && typeof o === "object" && (o.lectura || o.analistas || o.mesas)){ console.log("  ERROR: datos/" + f + " es un relevamiento SIN CIFRAR. No se sube: borrarlo."); mal++; } }
+      if(o && typeof o === "object" && (o.lectura || o.analistas || o.mesas || o.videos || o.formato === "sim2050-canales-1")){ console.log("  ERROR: datos/" + f + " es un relevamiento o una lista de canales SIN CIFRAR. No se sube: borrarlo."); mal++; } }
     if(mal) process.exit(1);
   },
   abrir(){
@@ -392,11 +480,61 @@ const ORDENES = {
     if(!publicar) return;
     const g = ahoraISO(); escribir(F_FLU, JSON.stringify(r.F) + "\n"); indice({flujos:{archivo:"flujos.json", fecha:r.F.fecha, generado:g}});
     console.log("Publicado en datos/flujos.json e índice actualizado. Falta: git add datos && git commit && git push");
+  },
+  // ---------- los canales de YouTube (18.2): lunes y jueves, solo lo publicado desde la revisión anterior ----------
+  "abrir-canales"(){
+    const k = llave(true), C = canalesPublicados(k); if(!C) throw new Error("Todavía no hay una lista de canales publicada.");
+    const f = path.join(TRABAJO, "canales.json"); escribir(f, JSON.stringify(C, null, 1) + "\n"); escribir(path.join(TRABAJO, "canales-publicado.json"), JSON.stringify(C, null, 1) + "\n");
+    console.log("Abierto en " + path.relative(RAIZ, f) + " (revisado " + C.revisado + "; " + C.videos.length + " videos de " + C.canales.length + " canales). La carpeta trabajo/ no se sube al repositorio.\nHasta dónde se revisó cada canal (se mira solo lo posterior):");
+    for(const c of C.canales) console.log("  " + c.n + " · " + c.id + " · " + (c.hasta || "nunca"));
+  },
+  "revisar-canales"(arch, opc){ return this._canales(arch, opc, false); },
+  "publicar-canales"(arch, opc){ return this._canales(arch, opc, true); },
+  _canales(arch, opc, publicar){
+    if(!arch) throw new Error("Falta el archivo: node herramientas/datos.js " + (publicar ? "publicar" : "revisar") + "-canales trabajo/canales.json");
+    const k = llave(publicar), previo = k ? canalesPublicados(k) : null, fuente = leerJSON(arch);
+    if(!k && fs.existsSync(F_CAN)) console.log("aviso: sin SIM2050_LLAVE no se puede comparar con la lista publicada");
+    // lo de más de CAN_DIAS días sale solo y las revisiones se quedan en las últimas CANALES_REVISIONES; todo lo demás tiene que seguir
+    const fin = Date.parse((fuente && fuente.fecha || "") + "T00:00:00Z"), corte = isFinite(fin) ? new Date(fin - CAN_DIAS*864e5).toISOString().replace(/\.\d+Z$/, "Z") : "";
+    if(corte && Array.isArray(fuente.videos)){ const antes = fuente.videos.length; fuente.videos = fuente.videos.filter(v => !(v && typeof v.f === "string" && v.f < corte)); if(fuente.videos.length < antes) console.log("aviso: salen " + (antes - fuente.videos.length) + " videos de más de " + CAN_DIAS + " días"); }
+    if(Array.isArray(fuente.revisiones) && fuente.revisiones.length > CANALES_REVISIONES) fuente.revisiones = fuente.revisiones.slice(0, CANALES_REVISIONES);
+    const r = canalesRevisar(fuente), err = r.err.slice(); let nuevos = [];
+    if(r.C){
+      for(const v of r.C.videos){ const m = citasLargas(v.r); if(m.length) err.push("video " + v.id + ": el resumen tiene una cita textual de 15 palabras o más (" + m[0] + ")"); }
+      if(r.C.fecha > hoyBA()) err.push("«fecha» (" + r.C.fecha + ") es posterior a hoy en Buenos Aires");
+      if(Date.parse(r.C.revisado) > Date.now() + 600000) err.push("«revisado» está en el futuro");
+      const viejos = new Map((previo ? previo.videos : []).map(v => [v.id, v])), hasta = new Map((previo ? previo.canales : []).map(c => [c.id, c.hasta]));
+      nuevos = r.C.videos.filter(v => !viejos.has(v.id));
+      if(previo){
+        if(r.C.revisado <= previo.revisado) err.push("no es más nuevo que la lista publicada (revisada " + previo.revisado + ")");
+        if(r.C.fecha < previo.fecha) err.push("«fecha» es anterior a la de la lista publicada (" + previo.fecha + ")");
+        const ids = new Set(r.C.canales.map(c => c.id));
+        for(const c of previo.canales) if(!ids.has(c.id) && !opc.bajas) err.push("falta el canal " + c.n + ": para sacarlo hace falta --permitir-bajas, y solo si la persona lo pidió");
+        for(const c of r.C.canales){ const a = hasta.get(c.id); if(a && (!c.hasta || c.hasta < a)) err.push("el canal " + c.n + " volvió atrás en «hasta» (" + a + ")"); }
+        const vids = new Set(r.C.videos.map(v => v.id)), faltan = previo.videos.filter(v => !vids.has(v.id) && (!corte || v.f >= corte) && ids.has(v.c));
+        if(faltan.length) err.push("faltan " + faltan.length + " videos que estaban publicados (el primero, " + faltan[0].id + "): lo nuevo se agrega arriba y lo anterior queda");
+        for(const v of r.C.videos){ const a = viejos.get(v.id); if(a && (a.r !== v.r || a.t !== v.t || a.p !== v.p || a.tema !== v.tema)){ err.push("el video " + v.id + " ya estaba publicado y cambió: lo publicado no se reescribe"); break; } }
+        for(const v of nuevos){ const a = hasta.get(v.c); if(a && v.f <= a){ err.push("el video " + v.id + " es de antes de lo ya revisado en su canal (" + a + "): solo entra lo publicado después"); break; } }
+        if(r.C.revisiones.length < Math.min(previo.revisiones.length + 1, CANALES_REVISIONES) || r.C.revisiones[1] && r.C.revisiones[1].f !== previo.revisiones[0].f) err.push("las revisiones anteriores tienen que seguir: la de hoy va arriba de las que había");
+      }
+      if(r.C.revisiones[0].agregados !== nuevos.length) err.push("la revisión de hoy dice " + r.C.revisiones[0].agregados + " videos agregados y hay " + nuevos.length + " nuevos en la lista");
+      const pc = new Map(); for(const v of nuevos) pc.set(v.c, (pc.get(v.c) || 0) + 1);
+      for(const [id, n] of pc) if(n > 4) err.push("el canal " + r.C.canales.find(c => c.id === id).n + " suma " + n + " videos nuevos: el tope es 4 por revisión");
+    }
+    for(const a of r.aviso) console.log("aviso: " + a);
+    if(err.length){ console.log("\nNO PASA LA REVISIÓN (" + err.length + "):"); for(const e of err.slice(0, 40)) console.log("  - " + e); process.exit(1); }
+    console.log("Pasa la revisión: " + r.C.videos.length + " videos de " + r.C.canales.length + " canales; " + (previo ? nuevos.length + " nuevos desde la lista publicada (revisada " + previo.revisado + ")." : "es la primera lista."));
+    const pc = new Map(); for(const v of nuevos) pc.set(v.c, (pc.get(v.c) || 0) + 1);
+    for(const c of r.C.canales) if(pc.get(c.id)) console.log("  " + c.n + ": " + pc.get(c.id));
+    if(!publicar) return;
+    const g = ahoraISO(), s = cerrar(r.C, k, g, "canales"); abrir(s, k, "canales");                     // se vuelve a abrir antes de escribirlo: lo que se sube, abre
+    escribir(F_CAN, JSON.stringify(s) + "\n"); indice({canales:{archivo:"canales.cif.json", fecha:r.C.fecha, generado:g}});
+    console.log("\nPublicado en datos/canales.cif.json (" + Math.round(fs.statSync(F_CAN).size/1024) + " KB) e índice actualizado. Falta: git add datos && git commit -m \"Canales AAAA-MM-DD\" && git push origin main");
   }
 };
 if(require.main === module){
   const [orden, ...resto] = process.argv.slice(2), opc = {bajas:resto.includes("--permitir-bajas"), viejo:resto.includes("--fecha-vieja")}, arch = resto.find(x => !x.startsWith("--"));
-  if(!orden || orden[0] === "_" || !ORDENES[orden]){ console.log("Órdenes: estado · abrir · revisar-relevamiento <archivo> · publicar-relevamiento <archivo> · revisar-flujos <archivo> · publicar-flujos <archivo>\nOpciones: --permitir-bajas (sacar analistas o declaraciones a propósito) · --fecha-vieja (publicar uno que no es de hoy)"); process.exit(orden ? 1 : 0); }
+  if(!orden || orden[0] === "_" || !ORDENES[orden]){ console.log("Órdenes: estado · abrir · revisar-relevamiento <archivo> · publicar-relevamiento <archivo> · revisar-flujos <archivo> · publicar-flujos <archivo> · abrir-canales · revisar-canales <archivo> · publicar-canales <archivo>\nOpciones: --permitir-bajas (sacar analistas, declaraciones o canales a propósito) · --fecha-vieja (publicar uno que no es de hoy)"); process.exit(orden ? 1 : 0); }
   try{ ORDENES[orden](arch, opc); }catch(e){ console.error("ERROR: " + (e && e.message ? e.message : e)); process.exit(1); }
 }
-module.exports = {cerrar, abrir, revisarRelevamiento, relevRevisar, flujosSano, citasLargas};
+module.exports = {cerrar, abrir, revisarRelevamiento, relevRevisar, flujosSano, citasLargas, canalesRevisar};
