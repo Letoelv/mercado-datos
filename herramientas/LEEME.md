@@ -12,7 +12,10 @@ La página «Mercado Datos» (antes «Simulador 2050») calcula casi todo sola a
 | `datos/relevamiento.cif.json` | El relevamiento entero, comprimido y **cifrado** (AES-256-GCM). | la tarea diaria, con `publicar-relevamiento` |
 | `datos/flujos.json` | ETF por emisor, Strategy, tesorerías y objetivos de las firmas. Sin cifrar. | la tarea semanal, con `publicar-flujos` |
 | `datos/canales.cif.json` | Lo que publicaron los canales de YouTube elegidos, un resumen por video. **Cifrado**, con la misma llave. | la tarea de los lunes y jueves, con `publicar-canales` |
+| `datos/listas.cif.json` | Las listas públicas de esos canales tal como las da YouTube (las últimas 15 publicaciones de cada uno), **cerradas con una llave pública**: acá se pueden cerrar, pero abrirlas pide la llave de las listas. | GitHub, con `.github/workflows/listas.yml` y `herramientas/listas.js leer` |
+| `datos/pedido-listas.txt` | La hora del último pedido de listas nuevas: subirlo hace correr la lectura en GitHub. | la tarea de los canales, con `listas.js pedir` |
 | `herramientas/datos.js` | Revisa, cifra y publica. Lleva copiados los mismos validadores que usa la página. **No se edita acá**: lo genera el armado de la página. | — |
+| `herramientas/listas.js` | Lee las listas de YouTube (en GitHub), las cierra, las abre (en la tarea) y pide unas nuevas. **No se edita desde las tareas.** | — |
 
 El repositorio es público y el relevamiento no: por eso viaja cifrado. La llave **no está en el repositorio**; llega en las instrucciones de la tarea y se usa como variable de entorno (`SIM2050_LLAVE`). No la escribas en ningún archivo, mensaje de commit ni salida que quede guardada.
 
@@ -140,13 +143,17 @@ No necesita la llave: van sin cifrar.
 
 La pestaña «Canales» de la página muestra lo que publicaron los canales de YouTube que eligió la persona: un resumen por video. Esta tarea agrega **solo lo nuevo desde la revisión anterior**. No mira los videos ni lee transcripciones: trabaja con la lista pública de cada canal, que trae las últimas 15 publicaciones con título, fecha y descripción.
 
+Las listas no se leen desde la sesión de la tarea (desde esa nube, YouTube no abre). Las lee GitHub los lunes y jueves a las 18:41 de Buenos Aires, una hora antes de la tarea (`.github/workflows/listas.yml`), y las deja en `datos/listas.cif.json`, cerradas con una llave pública. Las abre la llave de las listas (`SIM2050_LISTAS`), que viene en las instrucciones de la tarea, como la otra. Qué canales lee no está escrito en ningún archivo: está en el secreto `CANALES` de la configuración del repositorio.
+
 ```bash
 git pull --ff-only origin main
 export SIM2050_LLAVE='…'                        # la misma llave del relevamiento; viene en las instrucciones de la tarea
+export SIM2050_LISTAS='…'                       # la llave de las listas; viene en las instrucciones de la tarea
 node herramientas/datos.js abrir-canales        # deja la lista publicada en trabajo/canales.json y dice hasta dónde se revisó cada canal
+node herramientas/listas.js abrir               # deja las listas de YouTube en trabajo/listas.json y dice cuáles no abrieron
 ```
 
-1. **Leer la lista de cada canal** de `canales`: `https://www.youtube.com/feeds/videos.xml?channel_id=<id>`. Si no abre después de dos intentos, el canal va a `fallas` de la revisión de hoy y su `hasta` no se toca (la próxima vez se mira desde ahí).
+1. **Las listas de cada canal** quedan en `trabajo/listas.json`: `generado` (cuándo las leyó GitHub) y, para cada id de canal, `ok`, `nombre` y `entradas`, de la más nueva a la más vieja, con `id` (del video), `f` (publicado, UTC), `t` (título), `u` (enlace), `d` (los primeros 800 caracteres de la descripción) y `corto`. Si `abrir` avisa que tienen más de 6 horas, se piden unas nuevas con `node herramientas/listas.js pedir` (sube `datos/pedido-listas.txt`, eso hace correr la lectura en GitHub, y espera hasta 12 minutos a que lleguen) y se vuelve a abrir. Si no llegan, se sigue con las que hay y se dice en el informe. Un canal con `ok: false`, o que no está en las listas, va a `fallas` de la revisión de hoy y su `hasta` no se toca (la próxima vez se mira desde ahí). Los videos no se buscan en otros sitios.
 2. **Lo nuevo** es lo publicado (`published`) después del `hasta` de ese canal. Lo anterior no se vuelve a mirar.
 3. **Qué entra.** Quedan afuera los cortos (el enlace dice `/shorts/`), lo que no es de mercados (Bitcoin, cripto, macro, acciones, oro) y las transmisiones que no dicen de qué tratan ni en el título ni en la descripción. Si quedan más de cuatro, entran las que dicen algo concreto (un nivel, un dato, un invitado con nombre) y, entre esas, las más nuevas. **Tope: 4 por canal por revisión.**
 4. **Cada video que entra** va arriba de `videos`, con:
@@ -169,12 +176,12 @@ git add datos && git commit -m "Canales AAAA-MM-DD" && git push origin main
 
 Si ningún canal publicó nada nuevo, igual se publica la revisión (con `agregados: 0`): así la página sabe que se miró. Si `git push` es rechazado, lo mismo que en el relevamiento: `git fetch origin main && git reset --hard origin/main`, volver a correr `publicar-canales` y subir de nuevo. No forzar nunca.
 
-**Informe final** (corto): cuántas publicaciones nuevas hubo, cuántas entraron y de qué canales, qué canales no abrieron. Sin la llave.
+**Informe final** (corto): cuántas publicaciones nuevas hubo, cuántas entraron y de qué canales, qué canales no abrieron y de cuándo eran las listas. Sin las llaves.
 
 ## Lo que no se hace
 
-- Subir `trabajo/`, el relevamiento sin cifrar o la llave. (`estado` avisa si encuentra un relevamiento sin cifrar en `datos/`.)
-- Editar `herramientas/datos.js` o estas instrucciones desde la tarea.
+- Subir `trabajo/`, el relevamiento o las listas sin cifrar, o cualquiera de las dos llaves. (`estado` avisa si encuentra un relevamiento sin cifrar en `datos/`.)
+- Editar `herramientas/`, `.github/` o estas instrucciones desde la tarea.
 - Publicar con `--permitir-bajas` o `--fecha-vieja` sin que la persona lo haya pedido.
-- Tocar el archivo que lleva otra tarea (la diaria no toca `flujos.json` ni los canales; la semanal no toca el relevamiento; la de los canales solo toca `canales.cif.json` y su parte del índice).
+- Tocar el archivo que lleva otra tarea (la diaria no toca `flujos.json` ni los canales; la semanal no toca el relevamiento; la de los canales solo toca `canales.cif.json`, su parte del índice y, si pide listas nuevas, `pedido-listas.txt`; `listas.cif.json` lo escribe solo GitHub).
 - Sumar o sacar canales sin que la persona lo pida.

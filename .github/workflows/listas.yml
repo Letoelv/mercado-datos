@@ -1,0 +1,46 @@
+# Lee las listas públicas de los canales de la pestaña «Canales» y las deja en datos/listas.cif.json,
+# cerradas con una llave pública (las abre solo la tarea de los canales). Qué canales se leen viene del
+# secreto CANALES del repositorio: no está en ningún archivo y el registro de la corrida no lo muestra.
+name: Listas de canales
+
+on:
+  schedule:
+    - cron: "41 21 * * 1,4"          # lunes y jueves 18:41 en Buenos Aires; la tarea de los canales corre 19:53
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [datos/pedido-listas.txt]  # la tarea pide listas nuevas subiendo este archivo
+
+permissions:
+  contents: write
+
+concurrency:
+  group: listas
+  cancel-in-progress: false
+
+jobs:
+  listas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Leer las listas
+        env:
+          CANALES: ${{ secrets.CANALES }}
+        run: node herramientas/listas.js leer
+
+      - name: Subirlas
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add datos/listas.cif.json
+          if git diff --cached --quiet; then echo "Sin cambios."; exit 0; fi
+          git commit -q -m "Listas $(date -u +%Y-%m-%d)"
+          for i in 1 2 3; do
+            if git push -q origin HEAD:main; then echo "Subidas."; exit 0; fi
+            sleep $((i * 10))
+            git pull -q --rebase origin main
+          done
+          echo "No se pudieron subir."
+          exit 1
