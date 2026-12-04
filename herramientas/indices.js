@@ -1,4 +1,4 @@
-// Baja la historia diaria del S&P 500 y del Nasdaq 100 (Stooq) y arma el DXY aproximado con los tipos de referencia del Banco Central
+// Baja la historia diaria del S&P 500 y del Nasdaq 100 (Yahoo Finance; Stooq de respaldo) y arma el DXY aproximado con los tipos de referencia del Banco Central
 // Europeo (Frankfurter), con la misma fórmula que usa la página en vivo. Deja todo en datos/indices.json. Lo corre GitHub
 // (.github/workflows/indices.yml) una vez por día hábil. No usa claves. Si una fuente falla, esa serie queda como estaba.
 //   node herramientas/indices.js            baja y escribe
@@ -7,22 +7,30 @@ const fs = require("fs"), path = require("path");
 const SALIDA = path.join(__dirname, "..", "datos", "indices.json"), DESDE = "2018-12-01";
 const DIA = 864e5, diaDe = s => Math.round(Date.parse(s + "T00:00:00Z")/DIA), red = (x, d) => Math.round(x*10**d)/10**d;
 const INDICES = [
-  {id:"spx", n:"S&P 500", s:"^spx", rango:[300, 30000]},
-  {id:"ndx", n:"Nasdaq 100", s:"^ndx", rango:[1000, 100000]}];
+  {id:"spx", n:"S&P 500", y:"^GSPC", s:"^spx", rango:[300, 30000]},
+  {id:"ndx", n:"Nasdaq 100", y:"^NDX", s:"^ndx", rango:[1000, 100000]}];
+const NAVEGADOR = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 // la fórmula del DXY (ICE), con los cruces contra el dólar
 function dxyDe(r){ const eur = r.USD, jpy = r.JPY/r.USD, gbp = r.USD/r.GBP, cad = r.CAD/r.USD, sek = r.SEK/r.USD, chf = r.CHF/r.USD;
   const v = 50.14348112*Math.pow(eur, -0.576)*Math.pow(jpy, 0.136)*Math.pow(gbp, -0.119)*Math.pow(cad, 0.091)*Math.pow(sek, 0.042)*Math.pow(chf, 0.036);
   return Number.isFinite(v) && v > 60 && v < 160 ? v : NaN; }
 async function traer(url, tipo){ let ult = null;
-  for(let k = 0; k < 3; k++){ try{ const r = await fetch(url, {headers:{"user-agent":"mercado-datos (GitHub Actions)"}}); if(!r.ok) throw new Error("HTTP " + r.status);
+  for(let k = 0; k < 3; k++){ try{ const r = await fetch(url, {headers:{"user-agent":NAVEGADOR, "accept":"*/*"}}); if(!r.ok) throw new Error("HTTP " + r.status);
       return tipo === "json" ? await r.json() : await r.text(); }catch(e){ ult = e; await new Promise(f => setTimeout(f, 3000*(k + 1))); } }
   throw ult; }
+// Yahoo Finance: chart.result[0] con timestamp y quote (open, high, low, close, volume)
+function leerYahoo(j, rango){ const R = j && j.chart && j.chart.result && j.chart.result[0]; if(!R || !R.timestamp) throw new Error("sin datos de Yahoo");
+  const q = R.indicators.quote[0], d0 = diaDe(DESDE), out = [];
+  R.timestamp.forEach((t, k) => { const dia = Math.floor((t + (R.meta && R.meta.gmtoffset || 0))/86400), o = q.open[k], h = q.high[k], lo = q.low[k], cl = q.close[k], v = q.volume[k];
+    if(!(dia >= d0) || ![o, h, lo, cl].every(x => Number.isFinite(x) && x >= rango[0] && x <= rango[1]) || h < lo) return;
+    if(out.length && dia <= out[out.length - 1][0]) return; out.push([dia, red(o, 2), red(h, 2), red(lo, 2), red(cl, 2), Number.isFinite(v) ? v : 0]); });
+  if(out.length < 500) throw new Error("pocas velas: " + out.length); return out; }
 // CSV de Stooq: Date,Open,High,Low,Close[,Volume]
 function leerStooq(txt, rango){ const L = String(txt).trim().split(/\r?\n/); if(!/^Date,Open,High,Low,Close/i.test(L[0] || "")) throw new Error("no es la tabla de Stooq: " + String(L[0]).slice(0, 60));
   const d0 = diaDe(DESDE), out = [];
   for(const l of L.slice(1)){ const c = l.split(","), dia = diaDe(c[0]), o = +c[1], h = +c[2], lo = +c[3], cl = +c[4];
     if(!(dia >= d0) || ![o, h, lo, cl].every(x => Number.isFinite(x) && x >= rango[0] && x <= rango[1]) || h < lo) continue;
-    if(out.length && dia <= out[out.length - 1][0]) continue; out.push([dia, red(o, 2), red(h, 2), red(lo, 2), red(cl, 2)]); }
+    if(out.length && dia <= out[out.length - 1][0]) continue; out.push([dia, red(o, 2), red(h, 2), red(lo, 2), red(cl, 2), Number.isFinite(+c[5]) ? +c[5] : 0]); }
   if(out.length < 500) throw new Error("pocas velas: " + out.length); return out; }
 function leerBCE(j){ const R = j && j.rates; if(!R) throw new Error("sin tipos"); const out = [];
   for(const f of Object.keys(R).sort()){ const v = dxyDe(R[f]); if(Number.isFinite(v)) out.push([diaDe(f), red(v, 3)]); }
@@ -32,9 +40,13 @@ async function correr(prueba){
   let previo = null; try{ previo = JSON.parse(fs.readFileSync(SALIDA, "utf8")); }catch(e){}
   const series = Object.assign({}, previo && previo.series), notas = [];
   for(const x of INDICES){ try{
-      const txt = prueba ? ejemploStooq(x) : await traer("https://stooq.com/q/d/l/?s=" + encodeURIComponent(x.s) + "&i=d", "texto");
-      const d = leerStooq(txt, x.rango); if(!prueba && !fresca(d, 10)) throw new Error("la última vela es vieja");
-      series[x.id] = {n:x.n, fuente:"Stooq (" + x.s + "), cierre diario", campos:"día desde 1970, apertura, máximo, mínimo, cierre", d}; notas.push(x.id + " " + d.length);
+      let d = null, fuente = null, errY = null;
+      if(prueba) d = leerStooq(ejemploStooq(x), x.rango), fuente = "prueba";
+      else { try{ const p1 = Math.floor(Date.parse(DESDE + "T00:00:00Z")/1000), p2 = Math.floor(Date.now()/1000);
+          d = leerYahoo(await traer("https://query1.finance.yahoo.com/v8/finance/chart/" + encodeURIComponent(x.y) + "?period1=" + p1 + "&period2=" + p2 + "&interval=1d&events=history", "json"), x.rango); fuente = "Yahoo Finance (" + x.y + ")"; }
+        catch(e){ errY = e; d = leerStooq(await traer("https://stooq.com/q/d/l/?s=" + encodeURIComponent(x.s) + "&i=d", "texto"), x.rango); fuente = "Stooq (" + x.s + ")"; } }
+      if(!prueba && !fresca(d, 10)) throw new Error("la última vela es vieja");
+      series[x.id] = {n:x.n, fuente:fuente + ", vela diaria", campos:"día desde 1970, apertura, máximo, mínimo, cierre, volumen", d}; notas.push(x.id + " " + d.length + " de " + fuente + (errY ? " (Yahoo: " + errY.message + ")" : ""));
     }catch(e){ notas.push(x.id + " sin cambios (" + e.message + ")"); } }
   try{ const j = prueba ? ejemploBCE() : await traerBCE();
     const d = leerBCE(j); if(!prueba && !fresca(d, 10)) throw new Error("el último día es viejo");
