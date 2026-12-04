@@ -12,6 +12,6 @@ Datos que consulta la página «Mercado Datos» (antes «Simulador 2050») para 
 | `datos/indices.json` | La historia diaria del S&P 500 y del Nasdaq 100 (CNBC; si falla, Yahoo Finance, Nasdaq.com, WSJ, CBOE, Stooq o FRED: la primera que responda) y el DXY aproximado con los tipos del Banco Central Europeo; la escribe GitHub (`.github/workflows/indices.yml`) de lunes a viernes. |
 | `herramientas/` | La herramienta que revisa y publica, y las instrucciones de la tarea que mantiene los datos. |
 
-Los archivos los renuevan tareas programadas: el relevamiento cada día, los datos institucionales cada semana los canales los lunes y jueves, y los índices de lunes a viernes.
+Los archivos los renuevan tareas programadas: el relevamiento cada día, los datos institucionales cada semana, los canales los lunes y jueves y los índices de lunes a viernes.
 
 Nada de lo que hay acá es una recomendación de inversión: son datos con su fuente y un resumen de lo que publicaron terceros.
