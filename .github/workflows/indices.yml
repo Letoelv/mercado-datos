@@ -1,4 +1,4 @@
-# Baja la historia diaria del S&P 500 y del Nasdaq 100 (Yahoo Finance; Stooq de respaldo) y el DXY aproximado con los tipos del Banco Central Europeo, y la deja
+# Baja la historia diaria del S&P 500 y del Nasdaq 100 (Yahoo Finance, CBOE, Stooq o FRED: la primera que responda) y el DXY aproximado con los tipos del Banco Central Europeo, y la deja
 # en datos/indices.json para la página (gráficos para mirar y mediciones). No usa claves ni secretos.
 name: Índices y dólar
 
