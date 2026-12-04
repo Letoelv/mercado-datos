@@ -1,4 +1,4 @@
-// Baja la historia diaria del S&P 500 y del Nasdaq 100 (Yahoo Finance, CNBC, Nasdaq.com, WSJ, CBOE, Stooq o FRED: la primera que responda) y arma el DXY aproximado con los tipos de referencia del Banco Central
+// Baja la historia diaria del S&P 500 y del Nasdaq 100 (CNBC; si falla, Yahoo Finance, Nasdaq.com, WSJ, CBOE, Stooq o FRED: la primera que responda) y arma el DXY aproximado con los tipos de referencia del Banco Central
 // Europeo (Frankfurter), con la misma fórmula que usa la página en vivo. Deja todo en datos/indices.json. Lo corre GitHub
 // (.github/workflows/indices.yml) una vez por día hábil. No usa claves. Si una fuente falla, esa serie queda como estaba.
 //   node herramientas/indices.js            baja y escribe
@@ -86,9 +86,9 @@ async function correr(prueba){
       let d = null, fuente = null; const errores = [];
       const p1 = Math.floor(Date.parse(DESDE + "T00:00:00Z")/1000), p2 = Math.floor(Date.now()/1000);
       const fuentes = prueba ? [["prueba", async () => leerStooq(ejemploStooq(x), x.rango)]] : [
+        ["CNBC (" + x.cn + ")", async () => leerCnbc(await traer("https://ts-api.cnbc.com/harmony/app/bars/" + encodeURIComponent(x.cn) + "/1D/" + DESDE.replace(/-/g, "") + "000000/" + hoyCompacto() + "235959/adjusted/EST5EDT.json", "json"), x.rango)],
         ["Yahoo Finance con sesión (" + x.y + ")", async () => { const S = await sesionYahoo();
           return leerYahoo(await traer("https://query2.finance.yahoo.com/v8/finance/chart/" + encodeURIComponent(x.y) + "?period1=" + p1 + "&period2=" + p2 + "&interval=1d&events=history&crumb=" + encodeURIComponent(S.crumb), "json", {headers:{cookie:S.cookie}, veces:2}), x.rango); }],
-        ["CNBC (" + x.cn + ")", async () => leerCnbc(await traer("https://ts-api.cnbc.com/harmony/app/bars/" + encodeURIComponent(x.cn) + "/1D/" + DESDE.replace(/-/g, "") + "000000/" + hoyCompacto() + "235959/adjusted/EST5EDT.json", "json"), x.rango)],
         ["Nasdaq.com (" + x.nq + ")", async () => leerNasdaq(await traer("https://api.nasdaq.com/api/quote/" + x.nq + "/historical?assetclass=index&fromdate=" + DESDE + "&todate=" + new Date().toISOString().slice(0, 10) + "&limit=9999", "json",
           {headers:{"accept":"application/json, text/plain, */*", "origin":"https://www.nasdaq.com", "referer":"https://www.nasdaq.com/"}}), x.rango)],
         ["WSJ (" + x.w + ")", async () => leerWsj(await traer("https://www.wsj.com/market-data/quotes/index/" + x.w + "/historical-prices/download?MOD_VIEW=page&num_rows=3000&range_days=3000&startDate=" + fechaUS(DESDE) + "&endDate=" + fechaUS(new Date().toISOString().slice(0, 10)), "texto"), x.rango)],
