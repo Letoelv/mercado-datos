@@ -15,7 +15,7 @@ function dxyDe(r){ const eur = r.USD, jpy = r.JPY/r.USD, gbp = r.USD/r.GBP, cad 
   const v = 50.14348112*Math.pow(eur, -0.576)*Math.pow(jpy, 0.136)*Math.pow(gbp, -0.119)*Math.pow(cad, 0.091)*Math.pow(sek, 0.042)*Math.pow(chf, 0.036);
   return Number.isFinite(v) && v > 60 && v < 160 ? v : NaN; }
 async function traer(url, tipo){ let ult = null;
-  for(let k = 0; k < 3; k++){ try{ const r = await fetch(url, {headers:{"user-agent":NAVEGADOR, "accept":"*/*"}}); if(!r.ok) throw new Error("HTTP " + r.status);
+  for(let k = 0; k < 2; k++){ try{ const r = await fetch(url, {headers:{"user-agent":NAVEGADOR, "accept":"*/*"}, signal:AbortSignal.timeout(20000)}); if(!r.ok) throw new Error("HTTP " + r.status);
       return tipo === "json" ? await r.json() : await r.text(); }catch(e){ ult = e; await new Promise(f => setTimeout(f, 3000*(k + 1))); } }
   throw ult; }
 // Yahoo Finance: chart.result[0] con timestamp y quote (open, high, low, close, volume)
