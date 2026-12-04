@@ -1,0 +1,40 @@
+# Baja la historia diaria del S&P 500 y del Nasdaq 100 (Stooq) y el DXY aproximado con los tipos del Banco Central Europeo, y la deja
+# en datos/indices.json para la página (gráficos para mirar y mediciones). No usa claves ni secretos.
+name: Índices y dólar
+
+on:
+  schedule:
+    - cron: "17 23 * * 1-5"          # de lunes a viernes 20:17 en Buenos Aires, después del cierre de Wall Street
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: indices
+  cancel-in-progress: false
+
+jobs:
+  indices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bajar índices y dólar
+        run: node herramientas/indices.js
+
+      - name: Subirlos
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add datos/indices.json
+          if git diff --cached --quiet; then echo "Sin cambios."; exit 0; fi
+          git commit -q -m "Índices $(date -u +%Y-%m-%d)"
+          for i in 1 2 3; do
+            if git push -q origin HEAD:main; then echo "Subidos."; exit 0; fi
+            sleep $((i * 10))
+            git pull -q --rebase origin main
+          done
+          echo "No se pudieron subir."
+          exit 1
