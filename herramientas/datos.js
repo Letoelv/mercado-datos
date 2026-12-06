@@ -23,9 +23,9 @@ const fs = require("fs"), path = require("path"), crypto = require("crypto"), zl
 const RAIZ = path.resolve(__dirname, ".."), DATOS = path.join(RAIZ, "datos"), TRABAJO = path.join(RAIZ, "trabajo");
 const F_IND = path.join(DATOS, "indice.json"), F_REL = path.join(DATOS, "relevamiento.cif.json"), F_FLU = path.join(DATOS, "flujos.json"), F_CAN = path.join(DATOS, "canales.cif.json");
 
-// ---- lo que sigue, hasta la marca de fin, es código de la página (versión 18.2), copiado por build.js: no editar acá ----
+// ---- lo que sigue, hasta la marca de fin, es código de la página (versión 19.3), copiado por build.js: no editar acá ----
 const MESES_LARGOS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
-const relevVistas = () => ["hoy","alarmas","calendario","trading","semaforo","dots","scalping","flujo","lectura","flujos","opciones","indic","analistas","canales","modelos","mercado","fundamentales","proy","simulador","activos","adopcion","posiciones","riesgo","prueba","registro","metodo","vision"];
+const relevVistas = () => ["hoy","alarmas","calendario","trading","semaforo","dots","estrategias","scalping","flujo","lectura","flujos","opciones","indic","analistas","canales","modelos","mercado","fundamentales","proy","simulador","activos","adopcion","posiciones","riesgo","prueba","registro","metodo","vision"];
 // ---- relev_valida.js ----
 // =============================================================
 // REVISIÓN DEL RELEVAMIENTO (17.1) — de un objeto cualquiera a un relevamiento que las vistas pueden leer sin sorpresas
