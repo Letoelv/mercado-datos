@@ -165,6 +165,11 @@ node herramientas/listas.js abrir               # deja las listas de YouTube en 
    - `tema`: `bitcoin`, `cripto`, `macro`, `acciones`, `oro` u `otro`;
    - `p`, la postura: solo en `bitcoin` y `cripto`, y solo si el título o la descripción dicen para dónde va el precio en las próximas semanas o meses. 2 alcista (dan por empezada una suba fuerte), 1 constructivo (ven piso u oportunidad), 0 neutral (de costado, o esperan una señal), −1 cauto (piden cuidado o ven riesgo de más caída), −2 bajista (anuncian una caída fuerte). Si no lo dicen claro, o el plazo es de años, `null`;
    - `con` (si hay): quién habla, cuando es un invitado con nombre.
+   - **Canales de recortes** (desde el 6-dic-2026: Savvy Minds Connect). No son el canal de quien habla: suben recortes de entrevistas de otros
+     con títulos propios, pensados para llamar la atención, y la descripción suele ser publicidad del canal con un «Credit» (el nombre o un
+     enlace). En sus videos, `con` es la persona del recorte (la del título o la del «Credit»); `r` empieza con «Recorte con…» (o «Recorte de
+     una entrevista a…») y dice que el título es del canal, no una cita; y `p` va siempre `null`: el título no es la postura de quien habla. Se
+     eligen como los demás: como mucho 4 por revisión, los más nuevos de mercados con alguien con nombre.
 5. **Lo publicado no se toca**: ni resúmenes ni posturas. La herramienta rechaza la lista si un video publicado cambió o falta.
 6. `hasta` de cada canal que abrió pasa a ser la hora de su publicación más nueva, haya entrado o no (también si es un corto).
 7. Arriba de `revisiones` va la de hoy: `{"f": <hora de esta revisión en UTC>, "vistos": <publicaciones nuevas, cortos incluidos>, "agregados": <videos que entraron>, "fallas": [<ids de los canales que no abrieron>]}`. `revisado` es esa misma hora y `fecha`, el día de hoy en Buenos Aires.
