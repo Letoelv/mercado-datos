@@ -371,10 +371,38 @@ function textosDe(E){              // cada texto del relevamiento con una etique
   (E.sintesis || []).forEach((x, i) => { pon("sintesis[" + i + "].t", x.t); pon("sintesis[" + i + "].d", x.d); }); (E.fuera || []).forEach(x => pon("fuera " + x.n, x.motivo));
   return T;
 }
+// Lo que se cifra es el archivo tal como vino, no la versión saneada que se revisa: así la página recibe lo mismo que escribió la tarea.
+// Para que eso sea seguro, acá se frena todo lo que el saneado de la página cambiaría o quitaría SIN anotarlo en «descartes»:
+// textos de más de 6000 caracteres (se cortan), ids de analistas que la página reescribe, elementos que se caen de una lista sin aviso
+// y enlaces que no son https.
+function cambiosSilenciosos(obj, E){
+  const err = [];
+  const recorrer = (x, ruta) => {
+    if(typeof x === "string"){ if(x.length > 6000) err.push(ruta + ": tiene " + x.length + " caracteres; la página corta los textos en 6000."); return; }
+    if(Array.isArray(x)){ x.forEach((v, i) => recorrer(v, ruta + "[" + i + "]")); return; }
+    if(x && typeof x === "object") for(const k of Object.keys(x)){ const v = x[k], r = ruta ? ruta + "." + k : k;
+      if(k === "u" && typeof v === "string" && v && !/^https:\/\//i.test(v)) err.push(r + ": el enlace tiene que empezar con https:// («" + v.slice(0, 60) + "»).");
+      recorrer(v, r); }
+  };
+  for(const k of Object.keys(obj)) if(k !== "aciertos") recorrer(obj[k], k);          // «aciertos» es heredado y no se toca: no se le piden cosas nuevas
+  const largo = x => Array.isArray(x) ? x.length : 0, L0 = obj.lectura || {}, L = E.lectura;
+  const igual = (n, a, b) => { if(a !== b) err.push(n + ": venían " + a + " y la página se queda con " + b + " (los demás se caen sin aviso: les falta un campo obligatorio)."); };
+  igual("lectura.resumen", largo(L0.resumen), L.resumen.length); igual("lectura.cambiaria", largo(L0.cambiaria), L.cambiaria.length); igual("lectura.reflexion", largo(L0.reflexion), L.reflexion.length);
+  igual("sintesis", largo(obj.sintesis), E.sintesis.length); igual("fuera", largo(obj.fuera), E.fuera.length);
+  // analistas y mesas: si ninguno se descartó (eso ya es un error), van en el mismo orden que en el archivo
+  const A0 = Array.isArray(obj.analistas) ? obj.analistas : [];
+  if(A0.length === E.analistas.length) A0.forEach((a, i) => { const b = E.analistas[i];
+    if(a.id !== b.id) err.push("analista " + (a.n || i) + ": el id «" + a.id + "» la página lo lee como «" + b.id + "» (solo minúsculas, números y guiones, sin repetir).");
+    if(largo(a.ex) !== b.ex.length) err.push("analista " + b.id + ": de " + largo(a.ex) + " declaraciones la página se queda con " + b.ex.length + " (a alguna le falta la fecha AAAA-MM-DD o el texto, o hay más de 60)."); });
+  const M0 = Array.isArray(obj.mesas) ? obj.mesas : [];
+  if(M0.length === E.mesas.length) M0.forEach((m, i) => { if(largo(m.antes) !== E.mesas[i].antes.length) err.push("mesa «" + E.mesas[i].q + "»: de " + largo(m.antes) + " entradas de «antes» la página se queda con " + E.mesas[i].antes.length + "."); });
+  return err;
+}
 function revisarRelevamiento(obj, previo, opc){
   const err = [], aviso = [], hoy = hoyBA(); let E;
   try{ E = relevRevisar(obj); }catch(e){ return {E:null, err:[e.message], aviso}; }
   if(E.descartes.length) err.push("La revisión de la página descartó " + E.descartes.length + " elemento(s) mal formado(s): " + E.descartes.slice(0, 8).join("; ") + ". Hay que corregirlos, no publicarlos de menos.");
+  for(const e of cambiosSilenciosos(obj, E)) err.push(e);
   if(E.fecha > hoy) err.push("La fecha (" + E.fecha + ") es posterior a hoy en Buenos Aires (" + hoy + ").");
   if(!opc.viejo && dias(E.fecha, hoy) > 1) err.push("La fecha (" + E.fecha + ") tiene más de un día: un relevamiento nuevo lleva la fecha del día en que se hizo (" + hoy + ").");
   if(E.fechaAn && E.fechaAn > hoy) err.push("fechaAn (" + E.fechaAn + ") es posterior a hoy.");

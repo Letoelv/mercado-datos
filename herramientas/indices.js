@@ -41,6 +41,7 @@ function leerCboe(j, rango){ const D = j && j.data; if(!Array.isArray(D)) throw 
     if(out.length && dia <= out[out.length - 1][0]) continue; out.push([dia, red(o, 2), red(h, 2), red(lo, 2), red(cl, 2), Number.isFinite(+x.volume) ? +x.volume : 0]); }
   if(out.length < 500) throw new Error("pocas velas: " + out.length); return out; }
 // CNBC (la serie que usan sus gráficos): barData.priceBars[] con tradeTime AAAAMMDDhhmmss y open/high/low/close/volume en texto
+// (para el S&P 500, CNBC da el volumen en 0: ahí, como en Nasdaq.com, WSJ y FRED, un volumen 0 quiere decir «sin dato», no «no se operó»)
 function leerCnbc(j, rango){ const B = j && j.barData && j.barData.priceBars; if(!Array.isArray(B)) throw new Error("sin datos de CNBC"); const d0 = diaDe(DESDE), out = [];
   for(const x of B){ const t = String(x.tradeTime || ""), dia = diaDe(t.slice(0, 4) + "-" + t.slice(4, 6) + "-" + t.slice(6, 8)), o = +x.open, h = +x.high, lo = +x.low, cl = +x.close;
     if(!(dia >= d0) || ![o, h, lo, cl].every(v => Number.isFinite(v) && v >= rango[0] && v <= rango[1]) || h < lo) continue;
@@ -81,7 +82,7 @@ const hoyCompacto = () => new Date().toISOString().slice(0, 10).replace(/-/g, ""
 const fresca = (S, dias) => S.length && S[S.length - 1][0] >= Math.floor(Date.now()/DIA) - dias;
 async function correr(prueba){
   let previo = null; try{ previo = JSON.parse(fs.readFileSync(SALIDA, "utf8")); }catch(e){}
-  const series = Object.assign({}, previo && previo.series), notas = [];
+  const series = Object.assign({}, previo && previo.series), notas = []; let renovadas = 0;
   for(const x of INDICES){ try{
       let d = null, fuente = null; const errores = [];
       const p1 = Math.floor(Date.parse(DESDE + "T00:00:00Z")/1000), p2 = Math.floor(Date.now()/1000);
@@ -98,16 +99,20 @@ async function correr(prueba){
         ["ALFRED (" + x.f + ", solo cierre)", async () => leerFred(await traer("https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=" + x.f + "&cosd=" + DESDE, "texto", {ms:45000}), x.rango)]];
       for(const [nom, fn] of fuentes){ try{ const v = await fn(); if(!prueba && !fresca(v, 10)) throw new Error("la última vela es vieja"); d = v; fuente = nom; break; }catch(e){ errores.push(nom + ": " + e.message); } }
       if(!d) throw new Error(errores.join("; "));
-      series[x.id] = {n:x.n, fuente:fuente + ", vela diaria", campos:"día desde 1970, apertura, máximo, mínimo, cierre, volumen", d}; notas.push(x.id + " " + d.length + " de " + fuente + (errores.length ? " (antes fallaron: " + errores.join("; ") + ")" : ""));
+      series[x.id] = {n:x.n, fuente:fuente + ", vela diaria", campos:"día desde 1970, apertura, máximo, mínimo, cierre, volumen", d}; renovadas++; notas.push(x.id + " " + d.length + " de " + fuente + (errores.length ? " (antes fallaron: " + errores.join("; ") + ")" : ""));
     }catch(e){ notas.push(x.id + " sin cambios (" + e.message + ")"); } }
   try{ const j = prueba ? ejemploBCE() : await traerBCE();
     const d = leerBCE(j); if(!prueba && !fresca(d, 10)) throw new Error("el último día es viejo");
-    series.dxy = {n:"DXY aproximado", fuente:"Tipos de referencia del Banco Central Europeo (Frankfurter) con la fórmula del DXY", campos:"día desde 1970, valor", d}; notas.push("dxy " + d.length);
+    series.dxy = {n:"DXY aproximado", fuente:"Tipos de referencia del Banco Central Europeo (Frankfurter) con la fórmula del DXY", campos:"día desde 1970, valor", d}; renovadas++; notas.push("dxy " + d.length);
   }catch(e){ notas.push("dxy sin cambios (" + e.message + ")"); }
   if(!Object.keys(series).length) throw new Error("no hay ninguna serie");
-  const out = {version:1, fecha:new Date().toISOString().slice(0, 10), desde:DESDE, series};
+  // «fecha» es la del último dato de la serie más atrasada, no la de la corrida: si una fuente falla, el archivo no se hace pasar por fresco
+  const ultimo = Math.min(...Object.values(series).map(S => S.d[S.d.length - 1][0]));
+  const out = {version:1, fecha:new Date(ultimo*DIA).toISOString().slice(0, 10), desde:DESDE, series};
   if(prueba) return out;
-  fs.writeFileSync(SALIDA, JSON.stringify(out)); console.log("Listo: " + notas.join(" · "));
+  // si no se renovó ninguna serie no se escribe nada y la corrida termina en error, para que se vea en GitHub
+  if(!renovadas) throw new Error("no se renovó ninguna serie: " + notas.join(" · "));
+  fs.writeFileSync(SALIDA, JSON.stringify(out)); console.log("Listo (datos al " + out.fecha + "): " + notas.join(" · "));
 }
 async function traerBCE(){ const q = DESDE + "..?from=EUR&to=USD,JPY,GBP,CAD,SEK,CHF";
   try{ return await traer("https://api.frankfurter.app/" + q, "json", {veces:2}); }catch(e){ return await traer("https://api.frankfurter.dev/v1/" + q, "json", {veces:2}); } }

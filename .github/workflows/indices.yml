@@ -1,5 +1,6 @@
-# Baja la historia diaria del S&P 500 y del Nasdaq 100 (Yahoo Finance, CBOE, Stooq o FRED: la primera que responda) y el DXY aproximado con los tipos del Banco Central Europeo, y la deja
-# en datos/indices.json para la página (gráficos para mirar y mediciones). No usa claves ni secretos.
+# Baja la historia diaria del S&P 500 y del Nasdaq 100 (CNBC; si falla, Yahoo Finance, Nasdaq.com, WSJ, CBOE, Stooq, FRED o ALFRED: la primera que responda) y el DXY
+# aproximado con los tipos del Banco Central Europeo, y la deja en datos/indices.json para la página (gráficos para mirar y mediciones). No usa claves ni secretos.
+# Si no se puede renovar ninguna serie, la corrida termina en error y no sube nada.
 name: Índices y dólar
 
 on:
@@ -19,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0, fijada a un commit exacto
 
       - name: Bajar índices y dólar
         run: node herramientas/indices.js
