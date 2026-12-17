@@ -5,7 +5,7 @@
   "fecha": "2026-12-17",
   "generado": "2026-12-17T11:01:34Z"
  },
- "generado": "2026-12-17T11:01:34Z",
+ "generado": "2026-12-17T22:55:49Z",
  "flujos": {
   "archivo": "flujos.json",
   "fecha": "2026-12-14",
@@ -13,7 +13,7 @@
  },
  "canales": {
   "archivo": "canales.cif.json",
-  "fecha": "2026-12-10",
-  "generado": "2026-12-10T22:55:43Z"
+  "fecha": "2026-12-17",
+  "generado": "2026-12-17T22:55:49Z"
  }
 }
